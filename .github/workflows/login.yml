@@ -1,25 +1,41 @@
 name: Auto-login-Lunes
 on:
   workflow_dispatch:
+    inputs:
+      force:
+        description: '忽略随机排期，立即登录全部账号'
+        type: boolean
+        default: false
   schedule:
-    - cron: '0 1 */14 * *' # 每隔14天 12点(UTC 1点) 北京时间9点 运行
+    # 工作日北京时间 9:17~17:17 每小时检查一次；是否真正登录由 schedule.json 的随机排期决定
+    - cron: '17 1-9 * * 1-5'
 
 jobs:
   Renew-lunes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     permissions:
       contents: write
       actions: write
     steps:
       - name: 📥 下载代码
         uses: actions/checkout@v6
+      - name: 🎲 检查随机排期
+        id: due
+        run: |
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then due="1:0 2:$((RANDOM % 600 + 120))"; else due=$(python3 schedule.py due); fi
+          python3 schedule.py show
+          echo "本次到点: ${due:-无}"
+          echo "list=$due" >> "$GITHUB_OUTPUT"
+
       - name: 🐍 设置 Python
+        if: steps.due.outputs.list != ''
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           
       - name: 🛠️ 安装系统依赖和Python依赖
+        if: steps.due.outputs.list != ''
         run: |
           sudo apt-get update
           sudo apt-get install xvfb x11-utils xdotool scrot fonts-noto-cjk -y
@@ -27,6 +43,7 @@ jobs:
           seleniumbase install chromedriver
 
       - name: 🌐 设置sing-box代理转发
+        if: steps.due.outputs.list != ''
         continue-on-error: true
         env:
           NODE_LINK: ${{ secrets.NODE_LINK }} # 在secret里设置 NODE_LINK 代理启用代理 
@@ -34,6 +51,7 @@ jobs:
           bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
  
       - name: 🚀 运行续期脚本
+        if: steps.due.outputs.list != ''
         env:
           LUNES_EMAIL_1: ${{ secrets.LUNES_EMAIL }}
           LUNES_PASSWORD_1: ${{ secrets.LUNES_PASSWORD }}
@@ -42,34 +60,39 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
-          # 依次处理多个账号：LUNES_EMAIL/LUNES_PASSWORD 为账号1，LUNES_EMAIL_2/LUNES_PASSWORD_2 为账号2（未设置则跳过）
+          # 每个账号按 schedule.json 中各自的随机时间登录；到点前先等待，成功后重新随机排期
           fail=0
-          for n in 1 2; do
+          for item in $(echo "${{ steps.due.outputs.list }}" | tr ' ' '\n' | sort -t: -k2 -n); do
+            n=${item%%:*}; wait=${item##*:}
             e_var="LUNES_EMAIL_$n"; p_var="LUNES_PASSWORD_$n"
             if [ -z "${!e_var}" ] || [ -z "${!p_var}" ]; then
               echo "账号 $n 未配置，跳过"; continue
             fi
+            now_wait=$(( wait - SECONDS ))
+            [ $now_wait -gt 0 ] && { echo "账号 $n 等待 ${now_wait}s 到排期时间"; sleep $now_wait; }
             echo "===== 账号 $n ====="
-            if ! LUNES_EMAIL="${!e_var}" LUNES_PASSWORD="${!p_var}" \
+            if LUNES_EMAIL="${!e_var}" LUNES_PASSWORD="${!p_var}" \
                  xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" python3 app.py; then
-              echo "账号 $n 失败"; fail=1
+              python3 schedule.py done $n
+            else
+              echo "账号 $n 失败，下个小时重试"; fail=1
             fi
-            sleep 10
           done
           exit $fail
 
         # 更新时间到time.txt,避免6个个月未更新导致工作流暂停
       - name: 更新时间
+        if: always() && steps.due.outputs.list != ''
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           echo "$(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M:%S')" > time.txt
-          git add time.txt
+          git add time.txt schedule.json
           if git diff --cached --quiet; then
             echo "No need to commit"
           else
             git commit -m "⏱️ Auto Update by Github Actions: $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M:%S')"
-            git push origin main
+            git pull --rebase origin main && git push origin main
           fi
           
       - name: 🧹 清理旧的工作流运行记录
