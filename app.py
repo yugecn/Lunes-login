@@ -384,9 +384,13 @@ def main():
                 if 'server_id' in info:
                     extra += f"\n服务器ID: {info['server_id']}"
                 send_tg_message("❌", "续期失败", extra)
+                return False
+            return True
         else:
             print("\n❌ 登录失败，终止后续续期操作。")
             send_tg_message("❌", "登录失败", "")
+            return False
 
 if __name__ == "__main__":
-    main()
+    import sys
+    sys.exit(0 if main() else 1)
