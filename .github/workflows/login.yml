@@ -35,13 +35,28 @@ jobs:
  
       - name: 🚀 运行续期脚本
         env:
-          LUNES_EMAIL: ${{ secrets.LUNES_EMAIL }}
-          LUNES_PASSWORD: ${{ secrets.LUNES_PASSWORD }}
+          LUNES_EMAIL_1: ${{ secrets.LUNES_EMAIL }}
+          LUNES_PASSWORD_1: ${{ secrets.LUNES_PASSWORD }}
+          LUNES_EMAIL_2: ${{ secrets.LUNES_EMAIL_2 }}
+          LUNES_PASSWORD_2: ${{ secrets.LUNES_PASSWORD_2 }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
-          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
-            python3 app.py
+          # 依次处理多个账号：LUNES_EMAIL/LUNES_PASSWORD 为账号1，LUNES_EMAIL_2/LUNES_PASSWORD_2 为账号2（未设置则跳过）
+          fail=0
+          for n in 1 2; do
+            e_var="LUNES_EMAIL_$n"; p_var="LUNES_PASSWORD_$n"
+            if [ -z "${!e_var}" ] || [ -z "${!p_var}" ]; then
+              echo "账号 $n 未配置，跳过"; continue
+            fi
+            echo "===== 账号 $n ====="
+            if ! LUNES_EMAIL="${!e_var}" LUNES_PASSWORD="${!p_var}" \
+                 xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" python3 app.py; then
+              echo "账号 $n 失败"; fail=1
+            fi
+            sleep 10
+          done
+          exit $fail
 
         # 更新时间到time.txt,避免6个个月未更新导致工作流暂停
       - name: 更新时间
