@@ -213,7 +213,16 @@ def handle_turnstile(sb) -> bool:
         except Exception: pass
         time.sleep(0.3)
         
-        _click_turnstile(sb)
+        if attempt % 2 == 0:
+            # SeleniumBase 自带的验证码点击，随 Chrome 版本维护，优先使用
+            print(f"🖱️ uc_gui_click_captcha（第 {attempt + 1} 次）")
+            try:
+                sb.uc_gui_click_captcha()
+            except Exception as e:
+                print(f"  ⚠️ uc_gui_click_captcha 异常: {e}")
+                _click_turnstile(sb)
+        else:
+            _click_turnstile(sb)
         
         for _ in range(8):
             time.sleep(0.5)
@@ -223,6 +232,10 @@ def handle_turnstile(sb) -> bool:
         print(f"  ⚠️ 第 {attempt + 1} 次未通过，重试...")
 
     print("  ❌ Turnstile 6 次均失败")
+    try:
+        sb.save_screenshot("login_turnstile_fail.png")
+    except Exception:
+        pass
     return False
 
 def login(sb) -> bool:

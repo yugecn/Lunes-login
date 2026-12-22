@@ -80,6 +80,15 @@ jobs:
           done
           exit $fail
 
+      - name: 📸 上传失败截图
+        if: failure() && steps.due.outputs.list != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fail-screenshots
+          path: '*.png'
+          if-no-files-found: ignore
+          retention-days: 7
+
         # 更新时间到time.txt,避免6个个月未更新导致工作流暂停
       - name: 更新时间
         if: always() && steps.due.outputs.list != ''
