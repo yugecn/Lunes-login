@@ -369,8 +369,12 @@ def main():
     
     is_proxy = os.environ.get("IS_PROXY", "false").lower() == "true"
     sb_kwargs = {"uc": True, "headless": False}
+    lunes_proxy = os.environ.get("LUNES_PROXY", "").strip()
     
-    if is_proxy:
+    if lunes_proxy:
+        print("🏠 使用住宅代理（本地转发）")
+        sb_kwargs["proxy"] = lunes_proxy
+    elif is_proxy:
         proxy_str = "http://127.0.0.1:1081"
         print(f"🔗 挂载sing-box代理: {proxy_str}")
         sb_kwargs["proxy"] = proxy_str

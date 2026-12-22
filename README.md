@@ -45,3 +45,4 @@ Lunes 要求每 15 天内登录一次 Betadash。工作流在工作日北京时�
 
 ## 更新记录
 - 2026-12-22：登录页 Turnstile 改为交替使用 SeleniumBase 自带的 `uc_gui_click_captcha()` 与原 xdotool 坐标点击（原方法在新版 Chrome 下连续失败）；失败时把截图作为 Artifact 上传（保留 7 天），方便排查。
+- 2026-12-22：新增 `gcp/`，可在谷歌云 VM 上经住宅代理运行（`LUNES_PROXY` 环境变量指定本地 HTTP 代理，pproxy 转发到 xray 配置里 tag=resi 的 SOCKS5）。每日 02:17 / 07:47 UTC 检查，距上次成功满 9 天才登录；日志 `/var/log/lunes.log`。GitHub Actions 数据中心 IP 过不了登录页 Turnstile。

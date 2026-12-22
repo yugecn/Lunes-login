@@ -1,0 +1,28 @@
+#!/bin/bash
+# Lunes 保活：经住宅代理登录。每个账号距上次成功 >= 9 天才登录（--force 立即登录全部）
+cd /opt/lunes; . venv/bin/activate
+LOG=/var/log/lunes.log; ST=/var/lib/lunes; mkdir -p $ST
+FORCE=0; [ "$1" = "--force" ] && FORCE=1
+log(){ echo "$(date -u '+%F %T') $*" >> $LOG; }
+REMOTE=$(python3 resi_url.py) || { log "读不到住宅代理"; REMOTE=""; }
+pkill -f 'pproxy -l http://127.0.0.1:18080' 2>/dev/null
+if [ -n "$REMOTE" ]; then
+  pproxy -l http://127.0.0.1:18080 -r "$REMOTE" >/dev/null 2>&1 & PP=$!; sleep 3
+  IP=$(curl -s --max-time 20 -x http://127.0.0.1:18080 https://api.ipify.org)
+  if [ -n "$IP" ]; then export LUNES_PROXY=127.0.0.1:18080; log "住宅出口 $IP"; else log "住宅代理不通，改走 WARP 直连"; fi
+fi
+fail=0
+while IFS='|' read -r n email pass; do
+  [ -z "$n" ] && continue
+  last=$(cat $ST/last_$n 2>/dev/null || echo 0); age=$(( ( $(date +%s) - last ) / 86400 ))
+  if [ $FORCE = 0 ] && [ $age -lt 9 ]; then continue; fi
+  if LUNES_EMAIL="$email" LUNES_PASSWORD="$pass" timeout 600 xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 app.py >> /var/log/lunes-detail.log 2>&1; then
+    date +%s > $ST/last_$n; log "账号 $n OK"
+  else
+    log "账号 $n 失败"; fail=1; cp -f login_turnstile_fail.png $ST/fail_$n.png 2>/dev/null
+  fi
+done < /etc/lunes/accounts
+[ -n "$PP" ] && kill $PP 2>/dev/null
+pkill -f chrome 2>/dev/null
+tail -n 300 /var/log/lunes-detail.log > /tmp/ld && mv /tmp/ld /var/log/lunes-detail.log
+exit $fail
